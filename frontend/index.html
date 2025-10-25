@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Job Matching System</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 40px;
+            background-color: #f9f9f9;
+            color: #333;
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+
+        section {
+            background: #fff;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 8px;
+            margin-bottom: 20px;
+        }
+
+        input,
+        select,
+        button {
+            margin: 8px 0;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        button {
+            background-color: #3498db;
+            color: #fff;
+            cursor: pointer;
+            transition: 0.3s;
+            border: none;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        .danger {
+            background-color: #e74c3c !important;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            font-size: 15px;
+        }
+
+        th,
+        td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+
+        th {
+            background-color: #3498db;
+            color: #fff;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f2f2f2;
+        }
+
+        tr:hover {
+            background-color: #eaf2f8;
+        }
+
+        .score {
+            font-weight: bold;
+            color: #27ae60;
+        }
+
+        #output {
+            margin-top: 30px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>AI Job Matching System</h1>
+
+    <!-- Upload Resume -->
+    <section>
+        <h2>📤 Upload Candidate Resume</h2>
+        <label for="candidateName">Candidate Name:</label><br />
+        <input type="text" id="candidateName" placeholder="Enter candidate name" /><br />
+        <input type="file" id="resumeFile" accept=".pdf" /><br />
+        <button onclick="uploadResume()">Upload Resume</button>
+    </section>
+
+    <!-- Manage Jobs -->
+    <section>
+        <h2>💼 Manage Jobs</h2>
+        <button onclick="viewJobs()">View All Jobs</button>
+        <button onclick="populateJobsDropdown()">Refresh Job List</button>
+    </section>
+
+    <!-- Manage Candidates -->
+    <section>
+        <h2>👥 Manage Candidates</h2>
+        <button onclick="viewCandidates()">View Candidates</button>
+    </section>
+
+    <!-- Match Candidates -->
+    <section>
+        <h2>🎯 Match Candidates to Job</h2>
+        <label for="jobSelect">Select Job:</label><br />
+        <select id="jobSelect"></select><br />
+        <button onclick="matchSelectedJob()">Match Candidates</button>
+    </section>
+
+    <!-- Output Section -->
+    <section id="output"></section>
+
+    <script>
+        const API = "http://127.0.0.1:5000";
+        const output = document.getElementById('output');
+
+        // -------------------- VIEW JOBS --------------------
+        async function viewJobs() {
+            const res = await fetch(`${API}/jobs`);
+            const jobs = await res.json();
+            if (!jobs.length) return output.innerHTML = "<p>No jobs found.</p>";
+
+            let html = `<h2>Available Jobs</h2><table>
+                    <tr><th>ID</th><th>Title</th><th>Skills</th></tr>`;
+            for (let j of jobs) {
+                html += `<tr>
+                  <td>${j.id}</td>
+                  <td>${j.title}</td>
+                  <td>${j.skills.join(", ")}</td>
+                </tr>`;
+            }
+            html += "</table>";
+            output.innerHTML = html;
+        }
+
+        // -------------------- VIEW CANDIDATES --------------------
+        async function viewCandidates() {
+            const res = await fetch(`${API}/candidates`);
+            const candidates = await res.json();
+            if (!candidates.length) return output.innerHTML = "<p>No candidates found.</p>";
+
+            let html = `<h2>Candidates</h2><table>
+                    <tr><th>ID</th><th>Name</th><th>Experience</th><th>Skills</th><th>Action</th></tr>`;
+            for (let c of candidates) {
+                html += `<tr>
+                  <td>${c.id}</td>
+                  <td>${c.name}</td>
+                  <td>${c.years_exp}</td>
+                  <td>${c.skills.join(", ")}</td>
+                  <td><button class="danger" onclick="deleteCandidate(${c.id})">Delete</button></td>
+                </tr>`;
+            }
+            html += "</table>";
+            output.innerHTML = html;
+        }
+
+        // -------------------- POPULATE JOB DROPDOWN --------------------
+        async function populateJobsDropdown() {
+            const res = await fetch(`${API}/jobs`);
+            const jobs = await res.json();
+            const select = document.getElementById('jobSelect');
+            select.innerHTML = '';
+            for (let j of jobs) {
+                const option = document.createElement('option');
+                option.value = j.id;
+                option.text = `${j.title} (Skills: ${j.skills.join(", ")})`;
+                select.add(option);
+            }
+        }
+
+        // -------------------- MATCH SELECTED JOB --------------------
+        async function matchSelectedJob() {
+            const jobId = document.getElementById('jobSelect').value;
+            if (!jobId) return alert("Please select a job.");
+
+            const res = await fetch(`${API}/match/${jobId}`);
+            const data = await res.json();
+            if (!data.matches) return output.innerHTML = "<p>No matching results found.</p>";
+
+            let html = `<h2>Matches for Job: ${data.job.title}</h2>
+                  <table>
+                    <tr><th>Candidate</th><th>Experience</th><th>Skills</th><th>Match Score</th></tr>`;
+            for (let m of data.matches) {
+                html += `<tr>
+                  <td>${m.name}</td>
+                  <td>${m.years_exp}</td>
+                  <td>${m.skills.join(", ")}</td>
+                  <td class="score">${(m.score * 100).toFixed(1)}%</td>
+                </tr>`;
+            }
+            html += "</table>";
+            output.innerHTML = html;
+        }
+
+        // -------------------- UPLOAD RESUME --------------------
+        async function uploadResume() {
+            const name = document.getElementById('candidateName').value;
+            const file = document.getElementById('resumeFile').files[0];
+            if (!file) return alert("Please select a PDF file.");
+
+            const formData = new FormData();
+            formData.append('name', name);
+            formData.append('file', file);
+
+            const res = await fetch(`${API}/upload_resume_file`, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (data.error) return alert("Error: " + data.error);
+
+            alert(`Uploaded: ${data.name}\nSkills: ${data.skills.join(", ")}\nExperience: ${data.years_exp}`);
+            viewCandidates();
+            populateJobsDropdown();
+        }
+
+        // -------------------- DELETE CANDIDATE --------------------
+        async function deleteCandidate(id) {
+            if (!confirm("Are you sure you want to delete this candidate?")) return;
+            const res = await fetch(`${API}/delete_candidate/${id}`, { method: 'DELETE' });
+            const data = await res.json();
+
+            if (data.status === 'ok') {
+                alert(data.message);
+                viewCandidates();
+            } else {
+                alert("Error deleting candidate");
+            }
+        }
+
+        // Initialize dropdown on page load
+        populateJobsDropdown();
+    </script>
+</body>
+
+</html>
